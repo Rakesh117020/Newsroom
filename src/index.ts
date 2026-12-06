@@ -254,3 +254,56 @@ app.post("/admin/articles/:id", async (c) => {
   const breaking = user.role === "admin" ? (f.is_breaking === "1" ? 1 : 0) : cur.is_breaking;
   await c.env.DB.prepare(`UPDATE articles SET title=?,subtitle=?,category_id=?,body=?,image_url=?,image_credit=?,seo_title=?,
     seo_description=?,tags=?,scheduled_at=?,is_featured=?,is_breaking=?,updated_
+      /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$/.test(sc) ? sc.replace("T", " ") + ":00" : null, f.is_featured === "1" ? 1 : 0, breaking, id).run();
+  return c.redirect("/admin");
+});
+
+app.post("/admin/articles/:id/delete", async (c) => {
+  if (c.get("user").role !== "admin") return c.text("Not allowed", 403);
+  await c.env.DB.prepare("DELETE FROM articles WHERE id=?").bind(Number(c.req.param("id"))).run();
+  return c.redirect("/admin");
+});
+
+// ---------- Settings (admin only) ----------
+app.get("/admin/settings", async (c) => {
+  if (c.get("user").role !== "admin") return c.text("Not allowed", 403);
+  const db = c.env.DB;
+  const mode = (await db.prepare("SELECT value FROM settings WHERE key='publish_mode'").first<{ value: string }>())?.value;
+  const cats = (await db.prepare("SELECT id,name,restricted_for_auto FROM categories ORDER BY sort_order").all<{ id: number; name: string; restricted_for_auto: number }>()).results;
+  const opt = (v: string, t: string) => `<option value="${v}"${mode === v ? " selected" : ""}>${t}</option>`;
+  return c.html(page("Settings", `<p class="ui"><a href="/admin">&larr; Back to dashboard</a></p><h1>Settings</h1>
+<form method="post" action="/admin/settings"><label for="m">How AI articles are published</label>
+<select id="m" name="mode">${opt("manual", "Manual approval (recommended)")}${opt("auto", "Automatic for confirmed stories with 2+ sources")}${opt("auto_restricted", "Automatic, except in restricted categories below")}</select>
+<h2>Restricted categories (always need a human)</h2>
+${cats.map((x) => `<label><input type="checkbox" name="r" value="${x.id}" style="width:auto"${x.restricted_for_auto ? " checked" : ""}> ${esc(x.name)}</label>`).join("")}
+<p><button>Save settings</button></p></form>`, c.env.SITE_NAME));
+});
+
+app.post("/admin/settings", async (c) => {
+  if (c.get("user").role !== "admin") return c.text("Not allowed", 403);
+  const f = await c.req.parseBody({ all: true });
+  const mode = ["manual", "auto", "auto_restricted"].includes(String(f.mode)) ? String(f.mode) : "manual";
+  const r = (Array.isArray(f.r) ? f.r : f.r ? [f.r] : []).map(Number).filter(Boolean);
+  const db = c.env.DB;
+  await db.batch([
+    db.prepare("INSERT INTO settings (key,value) VALUES ('publish_mode',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(mode),
+    db.prepare("UPDATE categories SET restricted_for_auto=0"),
+    ...r.map((id) => db.prepare("UPDATE categories SET restricted_for_auto=1 WHERE id=?").bind(id)),
+  ]);
+  return c.redirect("/admin/settings");
+});
+
+app.route("/", pub);
+app.route("/api", api);
+
+app.notFound((c) => notFoundPage(c));
+app.onError((e, c) => { console.error(e); return c.text("Something went wrong.", 500); });
+
+export default {
+  fetch: app.fetch,
+  // Runs every 15 minutes: publishes Approved articles whose scheduled time has arrived.
+  async scheduled(_e: unknown, env: Env) {
+    await env.DB.prepare(`UPDATE articles SET status='published', published_at=datetime('now'), updated_at=datetime('now')
+      WHERE status='approved' AND scheduled_at IS NOT NULL AND scheduled_at <= datetime('now')`).run();
+  },
+};
