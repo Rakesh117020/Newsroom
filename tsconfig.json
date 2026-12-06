@@ -7,7 +7,11 @@
     "skipLibCheck": true,
     "noEmit": true,
     "noImplicitAny": false,
-    "types": ["@cloudflare/workers-types"]
+    "types": [
+      "@cloudflare/workers-types"
+    ]
   },
-  "include": ["src"]
+  "include": [
+    "*.ts"
+  ]
 }

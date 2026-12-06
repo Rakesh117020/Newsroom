@@ -1,6 +1,6 @@
 {
   "name": "newsroom",
-  "main": "src/index.ts",
+  "main": "index.ts",
   "compatibility_date": "2025-01-01",
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": { "SITE_NAME": "The Daily Brief" },
