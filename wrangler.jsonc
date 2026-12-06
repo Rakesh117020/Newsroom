@@ -1,0 +1,14 @@
+{
+  "name": "newsroom",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-01-01",
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": { "SITE_NAME": "The Daily Brief" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "newsroom-db",
+      "database_id": "c1f659a5-717f-41dc-9e61-3b9028b378af"
+    }
+  ]
+}
